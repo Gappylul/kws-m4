@@ -1,0 +1,6 @@
+{
+  "clangd.arguments": [
+    "--background-index",
+    "--query-driver=**/arm-none-eabi-g*"
+  ]
+}
