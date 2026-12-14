@@ -122,6 +122,7 @@ def main() -> None:
 
     port = args.port or find_nucleo_port()
     ser = serial.Serial(port, args.baud, timeout=0.02)
+    ser.write(b"\xDDR")
     rx = MelReceiver(ser, args.out)
     rx.start()
 

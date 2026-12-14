@@ -38,7 +38,13 @@ set(CMSIS_DSP_SOURCES
     ${CMSIS_DSP_DIR}/Source/ComplexMathFunctions/arm_cmplx_mag_f32.c
     ${CMSIS_DSP_DIR}/Source/BasicMathFunctions/arm_mult_f32.c
 )
-set_source_files_properties(${CMSIS_DSP_SOURCES} PROPERTIES COMPILE_FLAGS "-w")
+
+set(CMSIS_NN_DIR ${CMAKE_SOURCE_DIR}/third_party/CMSIS-NN)
+file(GLOB CMSIS_NN_FC_SOURCES ${CMSIS_NN_DIR}/Source/FullyConnectedFunctions/*.c)
+file(GLOB CMSIS_NN_SUPPORT_SOURCES ${CMSIS_NN_DIR}/Source/NNSupportFunctions/*.c)
+set(CMSIS_NN_SOURCES ${CMSIS_NN_FC_SOURCES} ${CMSIS_NN_SUPPORT_SOURCES})
+
+set_source_files_properties(${CMSIS_DSP_SOURCES} ${CMSIS_NN_SOURCES} PROPERTIES COMPILE_FLAGS "-w")
 
 add_executable(${PROJECT_NAME}.elf
     startup.s
@@ -46,11 +52,13 @@ add_executable(${PROJECT_NAME}.elf
     src/syscalls.cpp
     third_party/cmsis_device_f4/Source/Templates/system_stm32f4xx.c
     ${CMSIS_DSP_SOURCES}
+    ${CMSIS_NN_SOURCES}
 )
 
 target_compile_definitions(${PROJECT_NAME}.elf PRIVATE
     STM32F401xE
     ARM_MATH_CM4
+    ARM_MATH_DSP
     ARM_MATH_LOOPUNROLL
 )
 
@@ -60,6 +68,7 @@ target_include_directories(${PROJECT_NAME}.elf PRIVATE
     ${CMAKE_SOURCE_DIR}/third_party/cmsis_device_f4/Include
     ${CMSIS_DSP_DIR}/Include
     ${CMSIS_DSP_DIR}/PrivateInclude
+    ${CMSIS_NN_DIR}/Include
 )
 
 target_link_options(${PROJECT_NAME}.elf PRIVATE

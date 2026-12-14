@@ -36,6 +36,7 @@ def main() -> None:
     print(f"Opening {port} @ {args.baud} baud (16 kHz int8 PCM, 10 ms frames)...")
 
     ser = serial.Serial(port, args.baud, timeout=0.1)
+    ser.write(b"\xDDI")
     stop_event = threading.Event()
     rx_thread = threading.Thread(target=rx_printer, args=(ser, stop_event), daemon=True)
     rx_thread.start()

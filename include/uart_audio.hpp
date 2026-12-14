@@ -51,9 +51,20 @@ public:
                 case ParseState::WaitSync0:
                     if (byte == kSync0) {
                         state_ = ParseState::WaitSync1;
+                    } else if (byte == 0xDDU) {
+                        state_ = ParseState::WaitCmd;
                     }
                     break;
-                
+
+                case ParseState::WaitCmd:
+                    if (byte == static_cast<uint8_t>('R')) {
+                        record_mode_ = true;
+                    } else if (byte == static_cast<uint8_t>('I')) {
+                        record_mode_ = false;
+                    }
+                    state_ = ParseState::WaitSync0;
+                    break;
+
                 case ParseState::WaitSync1:
                     if (byte == kSync1) {
                         payload_idx_ = 0U;
@@ -63,7 +74,7 @@ public:
                         state_ = ParseState::WaitSync0;
                     }
                     break;
-                
+
                 case ParseState::Payload:
                     frame_buf_[payload_idx_++] = static_cast<int8_t>(byte);
                     xor_acc_ ^= byte;
@@ -146,8 +157,11 @@ public:
         write_byte(csum);
     }
 
+    static bool is_record_mode() noexcept { return record_mode_; }
+
 private:
     enum class ParseState : uint8_t {
+        WaitCmd,
         WaitSync0,
         WaitSync1,
         Payload,
@@ -167,4 +181,5 @@ private:
     static inline uint8_t xor_acc_{0U};
     static inline uint32_t valid_frames_{0U};
     static inline uint32_t bad_checksums_{0U};
+    static inline bool record_mode_{false};
 };
