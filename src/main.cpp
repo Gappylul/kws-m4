@@ -1,7 +1,13 @@
+#include "dwt_profiler.hpp"
+#include "mel_frontend.hpp"
 #include "stm32f401xe.h"
 #include "uart_audio.hpp"
 #include <array>
 #include <cstdint>
+
+namespace {
+MelFrontend g_mel;
+} // namespace
 
 extern "C" void USART2_IRQHandler() {
     UartAudio::on_irq();
@@ -9,47 +15,50 @@ extern "C" void USART2_IRQHandler() {
 
 int main() {
     UartAudio::init();
+    DwtProfiler::init();
 
     GPIOA->MODER &= ~GPIO_MODER_MODER5_Msk;
     GPIOA->MODER |=  (1U << GPIO_MODER_MODER5_Pos);
 
-    UartAudio::write_str("\r\n[kws-m4] UART audio receiver @ 460800 baud ready\r\n");
+    if (!g_mel.init()) {
+        while (true) {}
+    }
 
     std::array<int8_t, UartAudio::kHopSamples> hop{};
-    uint32_t report_div = 0U;
-    int32_t peak_hold = 0U;
+    std::array<int8_t, MelFrontend::kNumMels> mel_frame{};
+    uint32_t stat_div = 0U;
+    uint32_t max_cycles = 0U;
 
     while (true) {
         if (!UartAudio::poll_frame(hop)) {
             continue;
         }
 
-        int32_t frame_peak = 0;
-        for (int8_t s : hop) {
-            const int32_t mag = (s < 0) ? -static_cast<int32_t>(s) : static_cast<int32_t>(s);
-            if (mag > frame_peak) {
-                frame_peak = mag;
-            }
+        const uint32_t t0 = DwtProfiler::now();
+        g_mel.process_hop(hop, mel_frame);
+        const uint32_t cycles = DwtProfiler::now() - t0;
+        if (cycles > max_cycles) {
+            max_cycles = cycles;
         }
 
-        if (frame_peak >= 18) {
+        int32_t speech_band_sum = 0;
+        for (std::size_t m = 1U; m <= 10U; ++m) {
+            speech_band_sum += mel_frame[m];
+        }
+        if (speech_band_sum > -450) {
             GPIOA->BSRR = GPIO_BSRR_BS5;
         } else {
             GPIOA->BSRR = GPIO_BSRR_BR5;
         }
 
-        if (++report_div >= 25U) {
-            report_div = 0U;
-            UartAudio::write_str("frames=");
-            UartAudio::write_int(static_cast<int32_t>(UartAudio::valid_frames()));
-            UartAudio::write_str(" peak=");
-            UartAudio::write_int(peak_hold);
-            UartAudio::write_str(" bad_csum=");
-            UartAudio::write_int(static_cast<int32_t>(UartAudio::bad_checksums()));
-            UartAudio::write_str(" drop=");
-            UartAudio::write_int(static_cast<int32_t>(UartAudio::dropped_bytes()));
-            UartAudio::write_str("\r\n");
-            peak_hold = 0;
+        UartAudio::send_mel_frame(mel_frame);
+
+        if (++stat_div >= 50U) { // Every 500 ms
+            stat_div = 0U;
+            UartAudio::send_stats_packet(max_cycles,
+                                         UartAudio::valid_frames(),
+                                         UartAudio::dropped_bytes());
+            max_cycles = 0U;
         }
     }
 }

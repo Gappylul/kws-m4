@@ -117,6 +117,35 @@ public:
         return dropped_bytes_.load(std::memory_order_relaxed);
     }
 
+    static void send_mel_frame(const std::array<int8_t, 16>& mel) noexcept {
+        write_byte(0xBBU);
+        write_byte(0x66U);
+        uint8_t csum = 0U;
+        for (int8_t v : mel) {
+            const uint8_t b = static_cast<uint8_t>(v);
+            write_byte(b);
+            csum ^= b;
+        }
+        write_byte(csum);
+    }
+
+    static void send_stats_packet(uint32_t dsp_cycles, uint32_t valid_frames, uint32_t dropped) noexcept {
+        write_byte(0xCCU);
+        write_byte(0x77U);
+        uint8_t csum = 0U;
+        auto send_u32 = [&](uint32_t val) {
+            for (int shift = 0; shift < 32; shift += 8) {
+                const uint8_t b = static_cast<uint8_t>((val >> shift) & 0xFFU);
+                write_byte(b);
+                csum ^= b;
+            }
+        };
+        send_u32(dsp_cycles);
+        send_u32(valid_frames);
+        send_u32(dropped);
+        write_byte(csum);
+    }
+
 private:
     enum class ParseState : uint8_t {
         WaitSync0,
@@ -124,6 +153,11 @@ private:
         Payload,
         Checksum
     };
+
+    static inline void write_byte(uint8_t b) noexcept {
+        while ((USART2->SR & USART_SR_TXE) == 0U) {}
+        USART2->DR = b;
+    }
 
     static inline SpscRingBuffer<uint8_t, 2048> rx_ring_{};
     static inline std::atomic<uint32_t> dropped_bytes_{0U};

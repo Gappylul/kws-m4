@@ -25,27 +25,48 @@ add_compile_options(
     $<$<COMPILE_LANGUAGE:CXX>:-fno-threadsafe-statics>
 )
 
+set(CMSIS_DSP_DIR ${CMAKE_SOURCE_DIR}/third_party/CMSIS-DSP)
+set(CMSIS_DSP_SOURCES
+    ${CMSIS_DSP_DIR}/Source/TransformFunctions/arm_rfft_fast_init_f32.c
+    ${CMSIS_DSP_DIR}/Source/TransformFunctions/arm_rfft_fast_f32.c
+    ${CMSIS_DSP_DIR}/Source/TransformFunctions/arm_cfft_f32.c
+    ${CMSIS_DSP_DIR}/Source/TransformFunctions/arm_cfft_init_f32.c
+    ${CMSIS_DSP_DIR}/Source/TransformFunctions/arm_cfft_radix8_f32.c
+    ${CMSIS_DSP_DIR}/Source/TransformFunctions/arm_bitreversal2.c
+    ${CMSIS_DSP_DIR}/Source/CommonTables/arm_common_tables.c
+    ${CMSIS_DSP_DIR}/Source/CommonTables/arm_const_structs.c
+    ${CMSIS_DSP_DIR}/Source/ComplexMathFunctions/arm_cmplx_mag_f32.c
+    ${CMSIS_DSP_DIR}/Source/BasicMathFunctions/arm_mult_f32.c
+)
+set_source_files_properties(${CMSIS_DSP_SOURCES} PROPERTIES COMPILE_FLAGS "-w")
+
 add_executable(${PROJECT_NAME}.elf
     startup.s
     src/main.cpp
     src/syscalls.cpp
     third_party/cmsis_device_f4/Source/Templates/system_stm32f4xx.c
+    ${CMSIS_DSP_SOURCES}
 )
 
 target_compile_definitions(${PROJECT_NAME}.elf PRIVATE
     STM32F401xE
+    ARM_MATH_CM4
+    ARM_MATH_LOOPUNROLL
 )
 
 target_include_directories(${PROJECT_NAME}.elf PRIVATE
     ${CMAKE_SOURCE_DIR}/include
     ${CMAKE_SOURCE_DIR}/third_party/CMSIS_6/CMSIS/Core/Include
     ${CMAKE_SOURCE_DIR}/third_party/cmsis_device_f4/Include
+    ${CMSIS_DSP_DIR}/Include
+    ${CMSIS_DSP_DIR}/PrivateInclude
 )
 
 target_link_options(${PROJECT_NAME}.elf PRIVATE
     ${CPU_FLAGS}
     -T${CMAKE_SOURCE_DIR}/linker.ld
     -Wl,--gc-sections
+    -Wl,--no-warn-rwx-segments
     -Wl,-Map=${CMAKE_BINARY_DIR}/${PROJECT_NAME}.map
     --specs=nano.specs
     --specs=nosys.specs
